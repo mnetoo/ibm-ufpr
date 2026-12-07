@@ -18,7 +18,8 @@ void init_projectile(Projectile *p, float x, float y, float vel_x, float vel_y)
     p->vel_x = vel_x;          // Velocidade horizontal
     p->vel_y = vel_y;          // Velocidade vertical
     p->ativo = true;           // Projétil ativo por padrão
-    p->sprite = al_load_bitmap("./assets/player/sprite/bullet.png");  // Carrega sprite
+    if (!p->sprite)
+        p->sprite = al_load_bitmap("./assets/player/sprite/bullet.png");  // Carrega sprite uma única vez
     p->altura = 2;             // Altura para cálculos de colisão
     p->largura = 10;           // Largura para cálculos de colisão
 }
@@ -97,8 +98,12 @@ void draw_projectile(Projectile *p)
  */
 void destroy_projectile(Projectile *p) 
 {
-    if (p->sprite) 
+    if (p->sprite)
+    {
         al_destroy_bitmap(p->sprite);  // Libera o recurso de sprite
+        p->sprite = NULL;
+    }
+    p->ativo = false;
 }
 
 //==========================================================================================

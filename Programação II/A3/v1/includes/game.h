@@ -34,18 +34,25 @@ EstadoJogo run_menu();
 /**
  * @brief Executa a tela de game over
  * 
+ * @param pontuacao Pontuação final obtida pelo jogador
  * @return EstadoJogo Próximo estado (JOGAR NOVAMENTE ou MENU)
  */
-EstadoJogo run_gameover();
+EstadoJogo run_gameover(int pontuacao);
 
 //======================================================
 
 /**
  * @brief Executa a tela de vitória
  * 
+ * @param pontuacao Pontuação final obtida pelo jogador
  * @return EstadoJogo Próximo estado (JOGAR NOVAMENTE ou MENU)
  */
-EstadoJogo run_vitoria();
+EstadoJogo run_vitoria(int pontuacao);
 
+
+/**
+ * @brief Retorna a pontuação obtida na última partida
+ */
+int get_ultima_pontuacao();
 
 #endif

@@ -14,8 +14,8 @@ void init_player(Player *p)
     printf("Inicializando jogador...\n");
 
     // Inicialização das propriedades básicas do jogador
-    p->x = ALTURA_CHAO;
-    p->y = ALTURA_CHAO - LARGURA_SPRITE;
+    p->x = 100;
+    p->y = ALTURA_CHAO - ALTURA_SPRITE;
     p->vel_x = 0;
     p->vel_y = 0;
     p->width = LARGURA_SPRITE;  
@@ -23,6 +23,37 @@ void init_player(Player *p)
     p->vida = VIDA_PLAYER; 
     p->estado = STAND_AND_STOP;
     p->olhando_para_direita = 1;
+    p->player_pos_mundo_x = 0.0f;
+
+    p->frame_andar = 0;
+    p->timer_andar = 0;
+    p->frame_shoot = 0;
+    p->timer_shoot = 0;
+    p->can_jump = true;
+    p->pulos_restantes = 2;
+    p->seta_segura = false;
+    p->shoot_anim_timer = 0;
+
+    p->invulneravel_timer = 0;
+    p->dash_timer = 0;
+    p->dash_cooldown = 0;
+    p->rapid_fire_timer = 0;
+    p->rapid_fire_cooldown = 0;
+    p->pontuacao = 0;
+
+    p->morrendo = false;
+    p->morto = false;
+    p->die_frame = 0;
+    p->die_timer = 0;
+
+    for (int i = 0; i < MAX_IMPACTS; i++)
+        p->impactos[i].ativo = false;
+
+    for (int i = 0; i < MAX_PROJECTILES; i++)
+    {
+        p->projeteis[i].ativo = false;
+        p->projeteis[i].sprite = NULL;
+    }
 
     // Carregamento dos sprites - cada estado tem seu próprio sprite
     p->sprite_stand_and_stop = al_load_bitmap("./assets/player/space-marine/Sprites/Idle/sprites/idle-gun1.png");
@@ -52,6 +83,22 @@ void init_player(Player *p)
         char filename[100];
         sprintf(filename, "./assets/player/space-marine/Sprites/Crouch _Shoot/sprites/crouch-shoot%d.png", i + 1);
         p->sprite_crouch_and_shot[i] = al_load_bitmap(filename);
+    }
+
+    // Carrega os sprites de morte (3 frames)
+    for (int i = 0; i < 3; i++)
+    {
+        char filename[100];
+        sprintf(filename, "./assets/player/space-marine/Sprites/Die/sprites/die%d.png", i + 1);
+        p->sprite_die[i] = al_load_bitmap(filename);
+    }
+
+    // Carrega os sprites de impacto (2 frames)
+    for (int i = 0; i < 2; i++)
+    {
+        char filename[100];
+        sprintf(filename, "./assets/player/space-marine/Sprites/Misc/wall-impact-blast%d.png", i + 1);
+        p->sprite_impact[i] = al_load_bitmap(filename);
     } 
 
     // Verificação de erros no carregamento dos sprites
@@ -81,15 +128,13 @@ void init_player(Player *p)
  */
 void shoot_projectile(Player *p, int direcao) 
 {
-    // Define a posição Y inicial do projétil baseado no estado do jogador
+    // Define a posição Y inicial do projétil relativo à posição atual do jogador
     float origem_y;
 
-    if(p->estado == CROUCH || p->estado == CROUCH_AND_SHOT)
-        origem_y = 555;  // Posição Y quando agachado
-    else if(p->estado == JUMP || p->estado == JUMP_AND_SHOT)
-        origem_y = 450;  // Posição Y quando pulando
+    if (p->estado == CROUCH || p->estado == CROUCH_AND_SHOT)
+        origem_y = p->y + 105;  // Posição Y quando agachado
     else
-        origem_y = 525;  // Posição Y padrão (em pé)
+        origem_y = p->y + 75;   // Posição Y em pé ou pulando
 
     // Procura por um projétil inativo para atirar
     for (int i = 0; i < MAX_PROJECTILES; i++) 
@@ -105,20 +150,23 @@ void shoot_projectile(Player *p, int direcao)
                 case SHOOT_DIREITA:
                     vel_x = VELOCIDADE_BULLET;  // Velocidade positiva para direita
                     origem_x = p->x + 150;      // Ajusta posição de origem
+                    p->olhando_para_direita = 1;
                     break;
                 case SHOOT_ESQUERDA:
                     vel_x = -VELOCIDADE_BULLET; // Velocidade negativa para esquerda
-                    origem_x = p->x + 100;     // Ajusta posição de origem
+                    origem_x = p->x + 85;       // Ajusta posição de origem
+                    p->olhando_para_direita = 0;
                     break;
                 case SHOOT_CIMA:
                     vel_y = -VELOCIDADE_BULLET; // Velocidade negativa para cima
-                    origem_x = p->x + 150;      // Ajusta posição X
-                    origem_y = p->y + 150;     // Ajusta posição Y
+                    origem_x = p->x + 130;      // Ajusta posição X
+                    origem_y = p->y + 30;       // Ajusta posição Y
                     break;
             }
 
             // Inicializa o projétil com os parâmetros calculados
             init_projectile(&p->projeteis[i], origem_x, origem_y, vel_x, vel_y);
+            play_sfx_shoot();
             break;  // Sai do loop após encontrar um projétil disponível
         }
     }
@@ -135,10 +183,52 @@ void shoot_projectile(Player *p, int direcao)
  * @param enemies - Vetor de inimigos para verificação de colisão
  * @param boss - Ponteiro para o boss para verificação de colisão
  */
+static void spawn_impact(Player *p, float x, float y)
+{
+    for (int i = 0; i < MAX_IMPACTS; i++)
+    {
+        if (!p->impactos[i].ativo)
+        {
+            p->impactos[i].x = x;
+            p->impactos[i].y = y;
+            p->impactos[i].timer = 10;
+            p->impactos[i].ativo = true;
+            break;
+        }
+    }
+}
+
 void update_player(Player *p, Enemy enemies[], Boss *boss) 
 {
-    static bool can_jump = true;  // Controla se o jogador pode pular
     const int FRAME_DELAY = 5;    // Delay entre frames de animação
+
+    // Atualiza efeitos de impacto mesmo se estiver morrendo
+    for (int i = 0; i < MAX_IMPACTS; i++)
+    {
+        if (p->impactos[i].ativo)
+        {
+            p->impactos[i].timer--;
+            if (p->impactos[i].timer <= 0)
+                p->impactos[i].ativo = false;
+        }
+    }
+
+    // Se a vida acabou, inicia/executa a animação de morte
+    if (p->vida <= 0)
+    {
+        p->morrendo = true;
+        p->estado = PLAYER_DIE;
+        p->die_timer++;
+        if (p->die_timer >= 15)
+        {
+            p->die_timer = 0;
+            if (p->die_frame < 2)
+                p->die_frame++;
+            else
+                p->morto = true;
+        }
+        return;
+    }
 
     // Obtém o estado atual do teclado
     ALLEGRO_KEYBOARD_STATE keyState;
@@ -149,35 +239,36 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
     bool seta_esquerda = al_key_down(&keyState, ALLEGRO_KEY_LEFT);
     bool seta_cima = al_key_down(&keyState, ALLEGRO_KEY_UP);
 
-    static bool seta_segura = false;  // Evita tiros contínuos enquanto a tecla está pressionada
-    bool atirando = false;            // Controla se o jogador está atirando no frame atual
+    // Atualiza temporizadores de status
+    if (p->invulneravel_timer > 0) p->invulneravel_timer--;
+    if (p->dash_cooldown > 0) p->dash_cooldown--;
+    if (p->rapid_fire_timer > 0) p->rapid_fire_timer--;
+    if (p->rapid_fire_cooldown > 0) p->rapid_fire_cooldown--;
 
-    // Lógica para detectar quando o jogador começa a atirar
-    if (!seta_segura) 
+    // Lógica para detectar quando o jogador começa a atirar (ou tiro rápido contínuo)
+    bool pode_atirar = (p->rapid_fire_timer > 0) ? (p->rapid_fire_cooldown == 0) : !p->seta_segura;
+    if (pode_atirar && (seta_direita || seta_esquerda || seta_cima))
     {
         if (seta_direita) 
-        {
             shoot_projectile(p, SHOOT_DIREITA);
-            seta_segura = true;
-            atirando = true;
-        } 
         else if (seta_esquerda) 
-        {
             shoot_projectile(p, SHOOT_ESQUERDA);
-            seta_segura = true;
-            atirando = true;
-        } 
         else if (seta_cima) 
-        {
             shoot_projectile(p, SHOOT_CIMA);
-            seta_segura = true;
-            atirando = true;
-        }
+
+        p->seta_segura = true;
+        p->shoot_anim_timer = 10;
+        if (p->rapid_fire_timer > 0)
+            p->rapid_fire_cooldown = 8;
     }
 
     // Libera o bloqueio de tiro quando as teclas são soltas
     if (!seta_direita && !seta_esquerda && !seta_cima)
-        seta_segura = false;
+        p->seta_segura = false;
+
+    bool atirando = (p->shoot_anim_timer > 0);
+    if (p->shoot_anim_timer > 0)
+        p->shoot_anim_timer--;
 
     // Reinicia a velocidade horizontal
     p->vel_x = 0;
@@ -187,18 +278,36 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
     // Verifica se o jogador está agachado
     bool esta_agachado = al_key_down(&keyState, ALLEGRO_KEY_S) || al_key_down(&keyState, ALLEGRO_KEY_LSHIFT);
 
-    // Lógica de pulo
-    if ((al_key_down(&keyState, ALLEGRO_KEY_SPACE) || al_key_down(&keyState, ALLEGRO_KEY_W)) && can_jump && !no_ar && !esta_agachado) 
+    // Lógica de pulo (pulo duplo)
+    bool tecla_pulo = al_key_down(&keyState, ALLEGRO_KEY_SPACE) || al_key_down(&keyState, ALLEGRO_KEY_W);
+    if (tecla_pulo && p->can_jump && p->pulos_restantes > 0 && !esta_agachado) 
     {
-        p->vel_y = PULO;      // Aplica velocidade vertical (pulo)
-        can_jump = false;      // Impede pulos consecutivos
+        p->vel_y = PULO;         // Aplica velocidade vertical (pulo)
+        p->pulos_restantes--;    // Consome um pulo
+        p->can_jump = false;     // Exige soltar a tecla para pular de novo
+        play_sfx_jump();
+    }
+
+    // Lógica de Dash (tecla E)
+    if (al_key_down(&keyState, ALLEGRO_KEY_E) && p->dash_cooldown == 0 && p->dash_timer == 0 && !esta_agachado)
+    {
+        p->dash_timer = 10;
+        p->dash_cooldown = 60;
+        if (p->invulneravel_timer < 10)
+            p->invulneravel_timer = 10;
+        play_sfx_dash();
     }
 
     // Lógica de movimento horizontal
-    if (al_key_down(&keyState, ALLEGRO_KEY_D))
+    if (p->dash_timer > 0)
+    {
+        p->vel_x = p->olhando_para_direita ? (VELOCIDADE * 3.0f) : (-VELOCIDADE * 3.0f);
+        p->dash_timer--;
+    }
+    else if (al_key_down(&keyState, ALLEGRO_KEY_D))
     {
         p->vel_x = VELOCIDADE;            // Move para direita
-        p->olhando_para_direita = 1;       // Atualiza direção do sprite
+        p->olhando_para_direita = 1;      // Atualiza direção do sprite
     } 
     else if (al_key_down(&keyState, ALLEGRO_KEY_A))
     {
@@ -221,7 +330,7 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
         if (atirando)
             p->estado = CROUCH_AND_SHOT;  // Agachado + tiro
         else
-            p->estado = CROUCH;            // Agachado normal
+            p->estado = CROUCH;           // Agachado normal
     } 
     else if (p->vel_x != 0) 
     {
@@ -246,7 +355,7 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
         if (atirando)
             p->estado = STAND_AND_SHOT;  // Parado + tiro
         else
-            p->estado = STAND_AND_STOP; // Parado normal
+            p->estado = STAND_AND_STOP;  // Parado normal
     }
 
     // Animação de tiro
@@ -263,6 +372,8 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
     // Atualiza posição do jogador
     p->x = 100; // Mantém posição X fixa na tela
     p->player_pos_mundo_x += p->vel_x;  // Atualiza posição no mundo
+    if (p->player_pos_mundo_x < 0.0f)
+        p->player_pos_mundo_x = 0.0f;
     p->y += p->vel_y;                   // Atualiza posição vertical
 
     // Aplica gravidade se estiver no ar
@@ -270,15 +381,15 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
         p->vel_y += GRAVIDADE;  // (queda)
     else 
     {
-        // Limita a posição Y ao chão
+        // Limita a posição Y ao chão e recarrega os 2 pulos
         p->y = ALTURA_CHAO - ALTURA_SPRITE;
         p->vel_y = 0;           // Zera velocidade vertical
-        can_jump = true;        // Permite pular novamente
+        p->pulos_restantes = 2;
     }
 
     // Permite novo pulo quando a tecla é solta
-    if (!(al_key_down(&keyState, ALLEGRO_KEY_SPACE) || al_key_down(&keyState, ALLEGRO_KEY_W)))
-        can_jump = true;
+    if (!tecla_pulo)
+        p->can_jump = true;
 
     // Atualiza projéteis e verifica colisão com inimigos/boss
     for (int i = 0; i < MAX_PROJECTILES; i++) 
@@ -286,9 +397,11 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
         if (p->projeteis[i].ativo) 
         {
             update_projectile(&p->projeteis[i]);  // Atualiza posição do projétil
+            if (!p->projeteis[i].ativo)
+                continue;
             
-            // Obtém hitbox do projétil
-            Hitbox proj_hb = get_projectile_hitbox(&p->projeteis[i], 1);
+            // Obtém hitbox do projétil do jogador (0 = projétil do jogador)
+            Hitbox proj_hb = get_projectile_hitbox(&p->projeteis[i], 0);
 
             bool colidiu = false;  // Flag para evitar colisão múltipla
 
@@ -301,7 +414,11 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
                                         boss_hb.x, boss_hb.y, boss_hb.w, boss_hb.h)) 
                 {
                     boss->vida -= 10;                  // Reduz vida do boss
+                    boss->hit_flash_timer = 6;
+                    spawn_impact(p, p->projeteis[i].x, p->projeteis[i].y - 20);
+                    play_sfx_hit();
                     p->projeteis[i].ativo = false;     // Desativa projétil
+                    p->pontuacao += 20;
                     printf("Boss atingido! Vida restante: %d\n", boss->vida);
                     colidiu = true;                    // Marca como colidido
 
@@ -309,6 +426,7 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
                     if (boss->vida <= 0)
                     {
                         boss->morto = true;
+                        p->pontuacao += 500;
                         printf("Boss derrotado!\n\n");
                     }
                 }
@@ -329,6 +447,9 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
                             enemy_hb.x, enemy_hb.y, enemy_hb.w, enemy_hb.h)) 
                         {
                             enemies[j].vida = enemies[j].vida  - 10;  // Reduz vida do inimigo
+                            enemies[j].hit_flash_timer = 6;
+                            spawn_impact(p, p->projeteis[i].x, p->projeteis[i].y - 20);
+                            play_sfx_hit();
                             p->projeteis[i].ativo = false;            // Desativa projétil
                             printf("Inimigo atingido! Vida restante: %d\n", enemies[j].vida);
                             
@@ -336,6 +457,7 @@ void update_player(Player *p, Enemy enemies[], Boss *boss)
                             if (enemies[j].vida <= 0) 
                             {
                                 enemies[j].ativo = false;
+                                p->pontuacao += 100;
                                 printf("Inimigo derrotado!\n\n");
                             }
                             break;  // Sai do loop após acertar um inimigo
@@ -394,6 +516,10 @@ void draw_player(Player *p)
             sprite = p->sprite_crouch_and_shot[p->frame_shoot];  // Sprite agachado e atirando (usa frame atual)
             break;
 
+        case PLAYER_DIE:
+            sprite = p->sprite_die[p->die_frame];
+            break;
+
         default:
             sprite = p->sprite_stand_and_stop;  // Sprite padrão (fallback)
             break;
@@ -406,22 +532,48 @@ void draw_player(Player *p)
         // Define se o sprite deve ser espelhado horizontalmente
         int flip = p->olhando_para_direita ? 0 : ALLEGRO_FLIP_HORIZONTAL;
 
-        // Desenha o sprite com transformações
-        al_draw_scaled_bitmap(
-            sprite,
-            0, 0,
-            al_get_bitmap_width(sprite),
-            al_get_bitmap_height(sprite),
-            p->x,
-            p->y,
-            al_get_bitmap_width(sprite) * escala,
-            al_get_bitmap_height(sprite) * escala,
-            flip
-        );
+        // Pisca quando invulnerável após receber dano
+        bool piscar_visivel = (p->invulneravel_timer == 0) || ((p->invulneravel_timer / 4) % 2 == 0);
+        if (piscar_visivel)
+        {
+            ALLEGRO_COLOR cor = (p->dash_timer > 0) ? al_map_rgba(160, 220, 255, 220) : al_map_rgb(255, 255, 255);
+            al_draw_tinted_scaled_bitmap(
+                sprite,
+                cor,
+                0, 0,
+                al_get_bitmap_width(sprite),
+                al_get_bitmap_height(sprite),
+                p->x,
+                p->y,
+                al_get_bitmap_width(sprite) * escala,
+                al_get_bitmap_height(sprite) * escala,
+                flip
+            );
+        }
 
         // Desenha todos os projéteis ativos
         for (int i = 0; i < MAX_PROJECTILES; i++)
             draw_projectile(&p->projeteis[i]);
+
+        // Desenha efeitos de impacto
+        for (int i = 0; i < MAX_IMPACTS; i++)
+        {
+            if (p->impactos[i].ativo)
+            {
+                int frame = (p->impactos[i].timer > 5) ? 0 : 1;
+                ALLEGRO_BITMAP *imp = p->sprite_impact[frame];
+                if (imp)
+                {
+                    al_draw_scaled_bitmap(
+                        imp, 0, 0,
+                        al_get_bitmap_width(imp), al_get_bitmap_height(imp),
+                        p->impactos[i].x - 16, p->impactos[i].y - 24,
+                        al_get_bitmap_width(imp) * 2.5f, al_get_bitmap_height(imp) * 2.5f,
+                        0
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -439,27 +591,58 @@ void destroy_player(Player *p)
     printf("Destruindo jogador...\n");
 
     // Destrói todos os bitmaps carregados
-    al_destroy_bitmap(p->sprite_stand_and_stop);
-    al_destroy_bitmap(p->sprite_jump_and_shot);
-    al_destroy_bitmap(p->sprite_crouch);
-    al_destroy_bitmap(p->sprite_jump);
+    if (p->sprite_stand_and_stop) { al_destroy_bitmap(p->sprite_stand_and_stop); p->sprite_stand_and_stop = NULL; }
+    if (p->sprite_jump_and_shot) { al_destroy_bitmap(p->sprite_jump_and_shot); p->sprite_jump_and_shot = NULL; }
+    if (p->sprite_crouch) { al_destroy_bitmap(p->sprite_crouch); p->sprite_crouch = NULL; }
+    if (p->sprite_jump) { al_destroy_bitmap(p->sprite_jump); p->sprite_jump = NULL; }
 
     // Destrói todos os frames da animação de corrida
     for (int i = 0; i < 10; i++) 
     {
         if (p->sprite_run[i])
+        {
             al_destroy_bitmap(p->sprite_run[i]);
+            p->sprite_run[i] = NULL;
+        }
     }
 
     // Destrói os frames de tiro em pé
     for (int i = 0; i < 2; i++) 
+    {
         if (p->sprite_shoot[i])
+        {
             al_destroy_bitmap(p->sprite_shoot[i]);
+            p->sprite_shoot[i] = NULL;
+        }
+    }
 
     // Destrói os frames de tiro agachado
     for (int i = 0; i < 2; i++) 
+    {
         if (p->sprite_crouch_and_shot[i])
+        {
             al_destroy_bitmap(p->sprite_crouch_and_shot[i]);
+            p->sprite_crouch_and_shot[i] = NULL;
+        }
+    }
+
+    // Destrói os frames de morte e impacto
+    for (int i = 0; i < 3; i++)
+    {
+        if (p->sprite_die[i])
+        {
+            al_destroy_bitmap(p->sprite_die[i]);
+            p->sprite_die[i] = NULL;
+        }
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        if (p->sprite_impact[i])
+        {
+            al_destroy_bitmap(p->sprite_impact[i]);
+            p->sprite_impact[i] = NULL;
+        }
+    }
 
     printf("Jogador destruído com sucesso!\n\n");
 

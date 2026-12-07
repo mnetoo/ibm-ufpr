@@ -3,6 +3,8 @@
 #include <allegro5/allegro_image.h> 
 #include <allegro5/allegro_font.h>
 #include <allegro5/allegro_ttf.h>
+#include <allegro5/allegro_audio.h>
+#include <allegro5/allegro_acodec.h>
 #include <allegro5/allegro.h>
 
 //  BIBLIOTECAS PADRÃO
@@ -10,16 +12,17 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <math.h>
+#include <time.h>
 
 //  HEADERS
 #include "collision.h"
 #include "game.h"
 #include "enemy.h"
 #include "player.h"
-#include "game.h"
 #include "projectile.h"
 #include "background.h"
 #include "boss.h"
+#include "audio.h"
 
 
 //===========================================================
@@ -30,7 +33,7 @@
 //player.c
 #define GRAVIDADE 0.7
 #define PULO -13
-#define VELOCIDADE 2
+#define VELOCIDADE 4
 #define VIDA_PLAYER 100
 #define POSICAO_INICIAL_Y 380
 #define ALTURA_CHAO 470
@@ -44,7 +47,7 @@
 #define NUM_FRAMES_SHOOT 2
 #define NUM_FRAMES_CROUCH_AND_SHOOT 2
 #define MAX_PROJECTILES 10
-#define VELOCIDADE_BULLET 60
+#define VELOCIDADE_BULLET 22
 
 // Direções possíveis
 #define SHOOT_DIREITA   0
@@ -64,6 +67,6 @@
 
 // Número de quadros por animação
 #define NUM_FRAMES_PROJ 3
-#define NUM_FRAMES_IDLE 3  // Corrigido para 7 frames
-#define NUM_FRAMES_BURN 7
+#define NUM_FRAMES_IDLE 4
+#define NUM_FRAMES_BURN 8
 #define BOSS_SHOOT_COOLDOWN 90  // Tempo entre tiros

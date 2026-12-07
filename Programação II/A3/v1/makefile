@@ -9,7 +9,7 @@ BUILD_DIR = build
 # Compilador e flags
 CC = gcc
 CFLAGS = -Wall -I$(INC_DIR)
-LDFLAGS = -lallegro -lallegro_image -lallegro_font -lallegro_ttf -lallegro_audio -lallegro_acodec -lallegro_primitives
+LDFLAGS = -lallegro -lallegro_image -lallegro_font -lallegro_ttf -lallegro_audio -lallegro_acodec -lallegro_primitives -lm
 
 # Lista de arquivos fonte
 SRCS = $(wildcard $(SRC_DIR)/*.c)

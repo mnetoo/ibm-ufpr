@@ -12,8 +12,18 @@ typedef enum
     JUMP,
     JUMP_AND_SHOT,
     CROUCH,
-    CROUCH_AND_SHOT
+    CROUCH_AND_SHOT,
+    PLAYER_DIE
 } PlayerState;
+
+#define MAX_IMPACTS 10
+
+typedef struct
+{
+    float x, y;
+    int timer;
+    bool ativo;
+} ImpactEffect;
 
 
 //  Estrutura do Player
@@ -39,6 +49,8 @@ typedef struct Player
 
     ALLEGRO_BITMAP *sprite_crouch;
     ALLEGRO_BITMAP *sprite_crouch_and_shot[2];
+    ALLEGRO_BITMAP *sprite_die[3];
+    ALLEGRO_BITMAP *sprite_impact[2];
 
     int frame_andar;    // índice atual da animação de andar
     int timer_andar;    // contador para controle da troca de frame
@@ -46,6 +58,24 @@ typedef struct Player
     int frame_shoot;    // índice atual da animação de tiro
     int timer_shoot;    // contador para controle da troca de tiro
 
+    bool can_jump;
+    int pulos_restantes;
+    bool seta_segura;
+    int shoot_anim_timer;
+
+    int invulneravel_timer;
+    int dash_timer;
+    int dash_cooldown;
+    int rapid_fire_timer;
+    int rapid_fire_cooldown;
+    int pontuacao;
+
+    bool morrendo;
+    bool morto;
+    int die_frame;
+    int die_timer;
+
+    ImpactEffect impactos[MAX_IMPACTS];
     Projectile projeteis[MAX_PROJECTILES];
 } Player;
 

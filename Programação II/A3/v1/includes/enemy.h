@@ -11,6 +11,12 @@ typedef struct
 } EnemyProjectile;
 
 
+typedef enum
+{
+    ENEMY_GHOST,
+    ENEMY_WEREWOLF
+} EnemyType;
+
 //  Estrutura de inimigo
 typedef struct Enemy
 {
@@ -18,8 +24,12 @@ typedef struct Enemy
     float vel_x;
     int vida;
     bool ativo;
+    EnemyType tipo;
 
     float enemy_pos_mundo_x;
+    float origem_x;
+    bool patrulha;
+    int hit_flash_timer;
 
     int frame_atual;
     int timer_animacao;
@@ -38,6 +48,7 @@ typedef struct Enemy
  * @param pox_x - valor para a posição do inimigo
  */
 void init_enemy(Enemy *e, float pos_x);
+void init_enemy_typed(Enemy *e, float pos_x, EnemyType tipo);
 
 //============================================================
 

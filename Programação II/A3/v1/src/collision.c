@@ -64,22 +64,20 @@ Hitbox get_projectile_hitbox(void *p, int is_enemy_projectile)
 Hitbox get_player_hitbox(Player *p) 
 {
     Hitbox hb;
-    hb.x = p->x + 10;  // Ajuste horizontal para área de colisão
-    hb.y = p->y + 90;  // Ajuste vertical para área de colisão (parte inferior)
-    
-    // Obtém o primeiro frame do sprite (assumindo que é um ALLEGRO_BITMAP*)
-    ALLEGRO_BITMAP* sprite = p->sprite_shoot[0];
-    
-    // Verifica se o sprite existe antes de obter dimensões
-    if (sprite) {
-        hb.w = al_get_bitmap_width(sprite) - 40;  // Reduz a largura para hitbox menor que o sprite
-        hb.h = al_get_bitmap_height(sprite) - 40; // Reduz a altura para hitbox menor que o sprite
-    } else {
-        // Valores padrão caso o sprite não esteja carregado
-        hb.w = 20;
-        hb.h = 20;
+    hb.x = p->x + 90;  // Ajuste horizontal para área do corpo (sprite 75x48 * 3.5 = 262x168)
+    hb.w = 80;
+
+    if (p->estado == CROUCH || p->estado == CROUCH_AND_SHOT)
+    {
+        hb.y = p->y + 75;
+        hb.h = 80;
     }
-    
+    else
+    {
+        hb.y = p->y + 30;
+        hb.h = 125;
+    }
+
     return hb;
 }
 
@@ -94,24 +92,7 @@ Hitbox get_player_hitbox(Player *p)
  */
 Hitbox get_playerBoss_hitbox(Player *p) 
 {
-    Hitbox hb;
-    hb.x = p->x + 10;  // Ajuste horizontal para área de colisão
-    hb.y = p->y + 40;  // Ajuste vertical diferente para batalha contra boss
-    
-    // Obtém o primeiro frame do sprite (assumindo que é um ALLEGRO_BITMAP*)
-    ALLEGRO_BITMAP* sprite = p->sprite_shoot[0];
-    
-    // Verifica se o sprite existe antes de obter dimensões
-    if (sprite) {
-        hb.w = al_get_bitmap_width(sprite) - 40;  // Reduz a largura para hitbox menor que o sprite
-        hb.h = al_get_bitmap_height(sprite) - 40; // Reduz a altura para hitbox menor que o sprite
-    } else {
-        // Valores padrão caso o sprite não esteja carregado
-        hb.w = 20;
-        hb.h = 20;
-    }
-    
-    return hb;
+    return get_player_hitbox(p);
 }
 
 
@@ -126,10 +107,35 @@ Hitbox get_playerBoss_hitbox(Player *p)
 Hitbox get_enemy_hitbox(Enemy *e) 
 {
     Hitbox hb;
+    if (e->tipo == ENEMY_WEREWOLF)
+    {
+        hb.x = e->enemy_pos_mundo_x + 40;
+        hb.y = e->y + 30;
+        if (e->sprite[0])
+        {
+            hb.w = al_get_bitmap_width(e->sprite[0]) * 2.5f - 80;
+            hb.h = al_get_bitmap_height(e->sprite[0]) * 2.5f - 40;
+        }
+        else
+        {
+            hb.w = 120;
+            hb.h = 130;
+        }
+        return hb;
+    }
+
     hb.x = e->enemy_pos_mundo_x + 10;  // Posição X com ajuste
     hb.y = e->y + 10;                  // Posição Y com ajuste
-    hb.w = al_get_bitmap_width(e->sprite[0]) * 3.5 - 20;  // Largura considerando escala 3.5x
-    hb.h = al_get_bitmap_height(e->sprite[0]) * 3.5 - 20; // Altura considerando escala 3.5x
+    if (e->sprite[0])
+    {
+        hb.w = al_get_bitmap_width(e->sprite[0]) * 3.5f - 20;  // Largura considerando escala 3.5x
+        hb.h = al_get_bitmap_height(e->sprite[0]) * 3.5f - 20; // Altura considerando escala 3.5x
+    }
+    else
+    {
+        hb.w = 80;
+        hb.h = 80;
+    }
     return hb;
 }
 
@@ -147,7 +153,15 @@ Hitbox get_boss_hitbox(Boss *b)
     Hitbox hb;
     hb.x = b->pos_mundo_x + 10;  // Posição X com ajuste
     hb.y = b->y;                 // Posição Y sem ajuste vertical
-    hb.w = al_get_bitmap_width(b->burn[0]) * 4 - 20;  // Largura considerando escala 4x
-    hb.h = al_get_bitmap_height(b->burn[0]) * 4 - 20; // Altura considerando escala 4x
+    if (b->burn[0])
+    {
+        hb.w = al_get_bitmap_width(b->burn[0]) * 4.0f - 20;  // Largura considerando escala 4x
+        hb.h = al_get_bitmap_height(b->burn[0]) * 4.0f - 20; // Altura considerando escala 4x
+    }
+    else
+    {
+        hb.w = 200;
+        hb.h = 200;
+    }
     return hb;
 }

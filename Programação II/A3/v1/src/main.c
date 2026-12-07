@@ -32,6 +32,8 @@ int main()
         return ESTADO_SAIR;
     }
 
+    init_audio();
+
     EstadoJogo estado_atual = ESTADO_MENU;
 
     while (estado_atual != ESTADO_SAIR) 
@@ -45,10 +47,10 @@ int main()
                 estado_atual = run_game();
                 break;
             case ESTADO_GAMEOVER:
-                estado_atual = run_gameover();
+                estado_atual = run_gameover(get_ultima_pontuacao());
                 break;
             case ESTADO_VITORIA:
-                estado_atual = run_vitoria();
+                estado_atual = run_vitoria(get_ultima_pontuacao());
                 break;
             default:
                 estado_atual = ESTADO_SAIR;
@@ -56,5 +58,6 @@ int main()
         }
     }
 
+    destroy_audio();
     return 0;
 }

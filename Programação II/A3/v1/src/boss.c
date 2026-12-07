@@ -17,6 +17,7 @@ void init_boss(Boss *b, float pos_x)
     printf("Inicializando Boss...\n");
 
     b->x = pos_x;
+    b->pos_mundo_x = pos_x;
     b->y = 200;
     b->vel_x = -2;
     b->vel_y = -2;
@@ -24,6 +25,7 @@ void init_boss(Boss *b, float pos_x)
 
     b->frame_atual = 0;
     b->timer_animacao = 0;
+    b->hit_flash_timer = 0;
 
     b->morto = false;
 
@@ -87,11 +89,29 @@ void boss_shoot_projectile(Boss *b)
 {
     if(b->morto) return;
 
-    int ajuste = 0;
-    if (boss_state == IDLE)
-        ajuste = 170;
-    else
-        ajuste = 300;
+    int ajuste = (boss_state == IDLE) ? 170 : 280;
+
+    // Na Fase 2 (vida <= 200), atira 3 projéteis em leque
+    if (b->vida <= 200)
+    {
+        float vels_y[3] = { -3.5f, 0.0f, 3.5f };
+        int disparados = 0;
+        for (int i = 0; i < MAX_BOSS_PROJECTILES && disparados < 3; i++)
+        {
+            if (!b->projeteis[i].ativo)
+            {
+                b->projeteis[i].x = b->pos_mundo_x + 100;
+                b->projeteis[i].y = b->y + ajuste;
+                b->projeteis[i].vel_x = -20.0f;
+                b->projeteis[i].vel_y = vels_y[disparados];
+                b->projeteis[i].ativo = true;
+                b->projeteis[i].frame_atual = 0;
+                b->projeteis[i].timer_animacao = 0;
+                disparados++;
+            }
+        }
+        return;
+    }
 
     for (int i = 0; i < MAX_BOSS_PROJECTILES; i++) 
     {
@@ -99,7 +119,7 @@ void boss_shoot_projectile(Boss *b)
         {
             b->projeteis[i].x = b->pos_mundo_x + 100;
             b->projeteis[i].y = b->y + ajuste;
-            b->projeteis[i].vel_x = -30;
+            b->projeteis[i].vel_x = -25;
             b->projeteis[i].vel_y = 0;
             b->projeteis[i].ativo = true;
             b->projeteis[i].frame_atual = 0;
@@ -122,16 +142,32 @@ void boss_shoot_projectile(Boss *b)
  */
 void update_boss(Boss *b, float player_mundo, Player *p) 
 {
+    if (b->morto) return;
+
+    if (b->hit_flash_timer > 0)
+        b->hit_flash_timer--;
+
     // Atualiza posição mundial
     b->pos_mundo_x = b->x - player_mundo;
 
-    // Muda estado apenas conforme vida
-    if (b->vida > 100)
-        boss_state = BURN;
-    else
+    // Muda estado conforme vida, resetando animação na transição
+    BossState novo_estado = (b->vida > 100) ? BURN : IDLE;
+    if (novo_estado != boss_state)
     {
-        boss_state = IDLE;
-        b->y = 330;
+        boss_state = novo_estado;
+        b->frame_atual = 0;
+        b->timer_animacao = 0;
+        if (boss_state == IDLE)
+            b->y = 330;
+    }
+
+    // Na Fase 2 (vida <= 200), o boss oscila verticalmente
+    if (b->vida <= 200 && b->pos_mundo_x < TELA_LARGURA + 100)
+    {
+        static float boss_float_phase = 0.0f;
+        boss_float_phase += 0.05f;
+        float base_y = (boss_state == IDLE) ? 300.0f : 220.0f;
+        b->y = base_y + sinf(boss_float_phase) * 80.0f;
     }
 
     // Atualiza animação
@@ -143,15 +179,20 @@ void update_boss(Boss *b, float player_mundo, Player *p)
         b->timer_animacao = 0;
     }
 
-    // Controle de tiros
-    b->tempo_tiro++;
-    if (b->tempo_tiro >= BOSS_SHOOT_COOLDOWN) 
+    // Controle de tiros (apenas quando visível/próximo da tela)
+    int cooldown = (b->vida <= 200) ? 70 : BOSS_SHOOT_COOLDOWN;
+    if (b->pos_mundo_x < TELA_LARGURA + 100 && b->pos_mundo_x > -200)
     {
-        boss_shoot_projectile(b);
-        b->tempo_tiro = 0;
+        b->tempo_tiro++;
+        if (b->tempo_tiro >= cooldown) 
+        {
+            boss_shoot_projectile(b);
+            b->tempo_tiro = 0;
+        }
     }
 
     // Atualiza projéteis
+    Hitbox hitbox_jogador = get_playerBoss_hitbox(p);
     for (int i = 0; i < MAX_BOSS_PROJECTILES; i++) 
     {
         if (b->projeteis[i].ativo)
@@ -167,27 +208,21 @@ void update_boss(Boss *b, float player_mundo, Player *p)
                 b->projeteis[i].timer_animacao = 0;
             }
 
-            Hitbox hitbox_jogador = get_playerBoss_hitbox(p);
-
-            for (int i = 0; i < MAX_BOSS_PROJECTILES; i++) 
+            Hitbox hitbox_proj = get_projectile_hitbox(&(b->projeteis[i]), 1); // 1 = projétil inimigo (boss)
+            if (p->invulneravel_timer == 0 && colisao_retangulos(hitbox_jogador.x, hitbox_jogador.y, hitbox_jogador.w, hitbox_jogador.h,
+                                   hitbox_proj.x, hitbox_proj.y, hitbox_proj.w, hitbox_proj.h)) 
             {
-                if (b->projeteis[i].ativo) 
-                {
-                    Hitbox hitbox_proj = get_projectile_hitbox(&(b->projeteis[i]), 1); // 1 = projétil inimigo (boss)
-
-                    if (colisao_retangulos(hitbox_jogador.x, hitbox_jogador.y, hitbox_jogador.w, hitbox_jogador.h,
-                                        hitbox_proj.x, hitbox_proj.y, hitbox_proj.w, hitbox_proj.h)) 
-                    {
-                        // Colisão detectada
-                        p->vida = p->vida - 20;
-                        b->projeteis[i].ativo = false;  // Desativa o projétil
-                        printf("Jogador Atingido. Vida: %d\n", p->vida);
-                    }
-                }
+                p->vida = p->vida - 20;
+                if (p->vida < 0) p->vida = 0;
+                p->invulneravel_timer = 45;
+                play_sfx_player_hit();
+                b->projeteis[i].ativo = false;  // Desativa o projétil
+                printf("Jogador Atingido. Vida: %d\n", p->vida);
             }
 
             // Desativa se sair da tela
-            if (b->projeteis[i].x < -50 || b->projeteis[i].x > 1300)
+            if (b->projeteis[i].x < -50 || b->projeteis[i].x > 1300 ||
+                b->projeteis[i].y < -50 || b->projeteis[i].y > TELA_ALTURA + 50)
                 b->projeteis[i].ativo = false;
         }
     }
@@ -223,8 +258,10 @@ void draw_boss(Boss *b)
     if (sprite_atual) 
     {
         float escala = 4;
-        al_draw_scaled_bitmap(
+        ALLEGRO_COLOR cor = (b->hit_flash_timer > 0) ? al_map_rgb(255, 100, 100) : al_map_rgb(255, 255, 255);
+        al_draw_tinted_scaled_bitmap(
             sprite_atual,
+            cor,
             0, 0,
             al_get_bitmap_width(sprite_atual),
             al_get_bitmap_height(sprite_atual),

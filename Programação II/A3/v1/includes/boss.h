@@ -32,6 +32,7 @@ typedef struct Boss
     
     int frame_atual;      // Índice do sprite atual
     int timer_animacao;   // Temporizador para controlar a troca de sprite
+    int hit_flash_timer;  // Flash visual ao receber dano
 
     bool morto;
 } Boss;

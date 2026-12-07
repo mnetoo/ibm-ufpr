@@ -8,7 +8,7 @@
 typedef struct 
 {
     ALLEGRO_BITMAP *imagem;
-    int scroll_x;
+    float scroll_x;
     int largura;
     int altura;
 } Background;
